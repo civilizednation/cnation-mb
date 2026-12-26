@@ -24,11 +24,13 @@ export interface Track {
   error?: boolean;
   /** 저장 한도보다 커서 기기에 저장하지 않은 곡 — 이번 실행 동안만 재생 */
   temp?: boolean;
+  /** 추가한 시각 — 목록 순서를 바꿔도 '오래된 곡' 판단은 이 값으로 */
+  addedAt?: number;
 }
 
 /** 저장 형식 */
 interface SavedPlaylist {
-  tracks: { id: string; name: string; title: string; size: number; blobKey: string }[];
+  tracks: { id: string; name: string; title: string; size: number; blobKey: string; addedAt?: number }[];
   index: number;
   time: number;
 }
@@ -41,12 +43,23 @@ function savePlaylist(delay = 400) {
   saveTimer = setTimeout(() => {
     const { tracks, index, time } = useSimplePlayer.getState();
     const data: SavedPlaylist = {
-      tracks: tracks.filter((t) => !t.temp).map(({ id, name, title, size, blobKey }) => ({ id, name, title, size, blobKey })),
+      tracks: tracks.filter((t) => !t.temp).map(({ id, name, title, size, blobKey, addedAt }) => ({ id, name, title, size, blobKey, addedAt })),
       index,
       time,
     };
     SettingsStore.put(PL_KEY, data).catch(() => {});
   }, delay);
+}
+
+// 앱이 화면에서 사라질 때(홈으로 나가기·앱 전환·닫기) 대기 중인 저장을 바로 처리
+if (typeof window !== 'undefined') {
+  const flush = () => {
+    if (useSimplePlayer.getState().tracks.length || saveTimer) savePlaylist(0);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush();
+  });
+  window.addEventListener('pagehide', flush);
 }
 
 /** 재생 위치에서 이어 듣기 위한 대기 중인 탐색 */
@@ -68,6 +81,8 @@ interface S {
   prev: () => void;
   seek: (t: number) => void;
   remove: (id: string) => void;
+  /** 목록 순서 변경 (지금 듣는 곡은 그대로 유지) */
+  move: (from: number, to: number) => void;
   clear: () => void;
   setRepeat: (v: boolean) => void;
   /** 저장 한도에 맞춰 오래된 곡부터 정리. 지운 곡 수·용량 반환 */
@@ -177,13 +192,14 @@ export const useSimplePlayer = create<S>((set, get) => ({
   saveError: null,
 
   addFiles: (files, autoplay = true) => {
-    const add: Track[] = files.map((f) => ({
+    const add: Track[] = files.map((f, i) => ({
       id: uid('t_'),
       name: f.name,
       title: titleFromFileName(f.name),
       url: URL.createObjectURL(f),
       size: f.size,
       blobKey: uid('pl_'),
+      addedAt: Date.now() + i,
     }));
     if (!add.length) return;
     // 선택된 곡이 없을 때만 새 곡으로 시작 (여러 곡을 연달아 추가해도 첫 곡 유지)
@@ -293,6 +309,17 @@ export const useSimplePlayer = create<S>((set, get) => ({
     set({ time: a.currentTime });
   },
 
+  move: (from, to) => {
+    const { tracks, index } = get();
+    if (from === to || from < 0 || to < 0 || from >= tracks.length || to >= tracks.length) return;
+    const curId = tracks[index]?.id;
+    const arr = [...tracks];
+    const [t] = arr.splice(from, 1);
+    arr.splice(to, 0, t);
+    set({ tracks: arr, index: curId ? arr.findIndex((x) => x.id === curId) : index });
+    savePlaylist(0); // 순서 변경은 바로 저장 (곧바로 앱을 닫아도 유지)
+  },
+
   remove: (id) => {
     const { tracks, index } = get();
     const i = tracks.findIndex((t) => t.id === id);
@@ -336,11 +363,21 @@ export const useSimplePlayer = create<S>((set, get) => ({
     let count = 0;
     let bytes = 0;
     if (limit <= 0) return { count, bytes };
-    // 목록 순서 = 추가한 순서 → 앞쪽(오래된 곡)부터, 지금 듣는 곡·방금 추가한 곡은 제외
+    // 추가한 시각이 가장 이른 곡부터 (목록 순서를 바꿔도 동일), 지금 듣는 곡·방금 추가한 곡은 제외
     for (;;) {
       if (playlistBytes() <= limit) break;
       const { tracks, index } = get();
-      const victim = tracks.find((t, i) => !t.temp && i !== index && !protectIds.has(t.id));
+      // 목록 순서와 무관하게 가장 먼저 추가한 곡 (addedAt 없으면 목록 순서)
+      let victim: Track | undefined;
+      let best = Infinity;
+      tracks.forEach((t, i) => {
+        if (t.temp || i === index || protectIds.has(t.id)) return;
+        const age = t.addedAt ?? i;
+        if (age < best) {
+          best = age;
+          victim = t;
+        }
+      });
       if (!victim) break;
       count++;
       bytes += victim.size;
