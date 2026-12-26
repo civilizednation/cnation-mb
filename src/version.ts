@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.9.1';
+export const APP_VERSION = '1.10.0';
 
 export interface Revision {
   version: string;
@@ -9,6 +9,17 @@ export interface Revision {
 
 /** 개정 이력 (최신이 위) — 앱 하단 (rev. history) 링크에서 표시 */
 export const REVISIONS: Revision[] = [
+  {
+    version: '1.10.0',
+    date: '2026-12-26',
+    title: '연속 듣기: 순서 변경 & 전체 지우기',
+    changes: [
+      '재생 목록 위에 "↕ 순서 변경"과 "🗑 전체 지우기" 버튼 추가',
+      '순서 변경 모드: ≡ 손잡이를 끌어서 옮기거나 ↑↓로 한 칸씩 이동, 지금 듣는 곡은 그대로 이어서 재생, 바꾼 순서는 바로 저장',
+      '전체 지우기는 한 번 더 확인 후 목록과 기기에 저장된 파일을 함께 삭제',
+      '저장 한도 초과 시 지우는 곡은 목록 위치와 상관없이 가장 먼저 추가한 곡',
+    ],
+  },
   {
     version: '1.9.1',
     date: '2026-11-26',

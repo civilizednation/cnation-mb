@@ -3,6 +3,7 @@ import { Screen } from '../components/Layout';
 import { useSimplePlayer, primeSimpleAudio, AUDIO_ACCEPT, isAudioFile, playlistBytes, limitBytes } from '../audio/simplePlayer';
 import { Link } from 'react-router-dom';
 import { Equalizer } from '../components/Equalizer';
+import { PlaylistList } from '../components/PlaylistList';
 import { gdriveConfigured } from '../gdrive';
 import { DriveButton } from '../components/DriveButton';
 import { formatTime, formatBytes } from '../utils/time';
@@ -24,13 +25,6 @@ export default function Player() {
     <Screen
       title="연속 듣기"
       back="/"
-      right={
-        p.tracks.length ? (
-          <button className="btn text-sm text-slate-400" onClick={() => confirm('재생 목록을 비울까요?') && p.clear()}>
-            비우기
-          </button>
-        ) : null
-      }
     >
       <input
         ref={input}
@@ -110,26 +104,7 @@ export default function Player() {
       </div>
       <p className="mb-4 text-xs text-slate-500">mp3 · wav · m4a · aac · ogg · flac 여러 개 선택 가능 (영상 파일은 불러올 수 없어요){!gdriveConfigured ? ' · 구글 드라이브는 준비 중' : ''}</p>
       {/* 재생 목록 */}
-      {p.tracks.length > 0 && (
-        <ul className="space-y-1.5">
-          {p.tracks.map((t, i) => {
-            const on = i === p.index;
-            return (
-              <li key={t.id} className={`flex items-center gap-2 rounded-xl border px-3 ${on ? 'border-accent/60 bg-accent/10' : 'border-line bg-panel'}`}>
-                <button className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 text-left" onClick={() => p.playAt(i)}>
-                  <span className={`w-6 text-center text-sm ${on ? 'text-accent2' : 'text-slate-500'}`}>{on && p.playing ? '♪' : i + 1}</span>
-                  <span className={`min-w-0 flex-1 truncate ${on ? 'font-semibold' : ''} ${t.error ? 'text-red-300 line-through' : ''}`}>{t.title}</span>
-                  {t.error && <span className="text-xs text-red-300">재생 불가</span>}
-                  {t.temp && <span className="chip bg-amber-500/20 text-amber-300">임시</span>}
-                </button>
-                <button className="btn h-10 min-h-0 w-10 min-w-0 p-0 text-slate-500" aria-label={`${t.title} 삭제`} onClick={() => p.remove(t.id)}>
-                  ✕
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <PlaylistList />
       {p.saveError && <p className="mt-3 rounded-xl bg-red-500/10 p-3 text-xs text-red-300">일부 곡을 기기에 저장하지 못했어요 (저장공간 부족 등). 이번 실행 동안만 재생됩니다: {p.saveError}</p>}
       {p.tracks.length > 0 && (
         <p className="mt-3 text-xs text-slate-500">
